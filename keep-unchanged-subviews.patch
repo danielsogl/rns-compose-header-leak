@@ -1,0 +1,44 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
+index a64725bd2c81ed2f5fd8cc8e00666dd6a8fcd99c..1f17dff50d1598a346abb9f04b80121b55fa0944 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
+@@ -7,6 +7,7 @@ import android.text.TextUtils
+ import android.util.TypedValue
+ import android.view.Gravity
+ import android.view.View.OnClickListener
++import android.view.ViewGroup
+ import android.widget.ImageView
+ import android.widget.TextView
+ import androidx.appcompat.app.ActionBar
+@@ -359,8 +360,13 @@ class ScreenStackHeaderConfig(
+         }
+ 
+         // subviews
++        // Taking a Compose view off the window and back within one frame registers it twice
++        // and unregisters it once, which leaks its screen. So leave unchanged subviews alone.
++        val subviewsInPlace =
++            (0 until toolbar.childCount).map(toolbar::getChildAt).filterIsInstance<ScreenStackHeaderSubview>() ==
++                configSubviews.filter { it.type !== ScreenStackHeaderSubview.Type.BACK }
+         for (i in toolbar.childCount - 1 downTo 0) {
+-            if (toolbar.getChildAt(i) is ScreenStackHeaderSubview) {
++            if (!subviewsInPlace && toolbar.getChildAt(i) is ScreenStackHeaderSubview) {
+                 toolbar.removeViewAt(i)
+             }
+         }
+@@ -412,6 +418,16 @@ class ScreenStackHeaderConfig(
+                 else -> {}
+             }
+             view.layoutParams = params
++            if (subviewsInPlace) {
++                i++
++                continue
++            }
++            // A toolbar in a removal transition keeps its subviews parented, so
++            // addView would throw (software-mansion/react-native-screens#4954).
++            (view.parent as? ViewGroup)?.let {
++                it.endViewTransition(view)
++                it.removeView(view)
++            }
+             toolbar.addView(view)
+             i++
+         }
